@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>สมัครสมาชิก - Task Tracker</title>
+
+  <script>
+    (function () {
+      var savedTheme = localStorage.getItem('theme') || 'light';
+      document.documentElement.setAttribute('data-theme', savedTheme);
+    })();
+  </script>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <style>
+    .auth-wrapper {
+      height: 100vh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: var(--bg-main);
+    }
+    .auth-box { width: 300px; }
+    .auth-title {
+      font-size: 22px;
+      color: var(--text-primary);
+      text-align: center;
+      margin-bottom: 4px;
+    }
+    .flash-message {
+      font-size: 13px;
+      text-align: center;
+      padding: 8px;
+      border-radius: 6px;
+    }
+    .flash-error { background-color: var(--accent-red); color: #fff; }
+    .flash-success { background-color: var(--accent-green); color: var(--accent-green-dark); }
+    .auth-switch {
+      font-size: 13px;
+      text-align: center;
+      color: var(--text-muted-2);
+    }
+    .auth-switch a { color: var(--accent-blue); text-decoration: none; }
+  </style>
+</head>
+
+<body>
+  <div class="auth-wrapper">
+    <form class="subject-form auth-box" method="POST" action="{{ url_for('register') }}">
+      <h1 class="auth-title">สมัครสมาชิก</h1>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+            <p class="flash-message flash-{{ category }}">{{ message }}</p>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      <label class="form-label">ชื่อผู้ใช้ (ห้ามมีเว้นวรรค)</label>
+      <input class="form-input" type="text" name="username" required autofocus>
+
+      <label class="form-label">รหัสผ่าน (อย่างน้อย 4 ตัวอักษร)</label>
+      <input class="form-input" type="password" name="password" required>
+
+      <label class="form-label">ยืนยันรหัสผ่าน</label>
+      <input class="form-input" type="password" name="confirm_password" required>
+
+      <button class="form-button-agree" type="submit" style="margin-top: 8px;">สมัครสมาชิก</button>
+
+      <p class="auth-switch">มีบัญชีอยู่แล้ว? <a href="{{ url_for('login') }}">เข้าสู่ระบบ</a></p>
+    </form>
+  </div>
+</body>
+
+</html>

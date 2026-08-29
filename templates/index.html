@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Subject Tracker</title>
+
+  <!-- ทำให้เพิ่มลงหน้าจอหลักบนมือถือได้ (Android รองรับเต็มที่, iOS มีข้อจำกัดเรื่อง Notification) -->
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <meta name="theme-color" content="#5b9bd5">
+
+  <!-- ตั้งค่าธีมก่อนโหลด CSS เพื่อกันจอกระพริบตอนสลับธีม -->
+  <script>
+    (function () {
+      var savedTheme = localStorage.getItem('theme') || 'light';
+      document.documentElement.setAttribute('data-theme', savedTheme);
+    })();
+  </script>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body data-notify-days="{{ settings.notify_days_before }}">
+
+  <div class="app-container">
+
+    <aside class="sidebar">
+
+      <h2 class="sidebar-title">วิชา</h2>
+
+      <!-- ผู้ใช้ที่ login อยู่ + ปุ่มออกจากระบบ -->
+      <div class="user-bar">
+        <span class="user-name">👤 {{ current_user.username }}</span>
+        <a class="logout-link" href="{{ url_for('logout') }}">ออกจากระบบ</a>
+      </div>
+
+      <div class="subject-list">
+        <!-- วนลูปรายชื่อวิชาใน json -->
+        {% if data %}
+          {% for item in data %}
+            <a href="{{ url_for('home', selected_subject=item.subject) }}"
+               class="subject-link{% if current_subject and current_subject.subject == item.subject %} active{% endif %}">
+              {{ item.subject }}
+            </a>
+          {% endfor %}
+        {% else %}
+          <p class="subject-empty">กด add subject เพื่อเพิ่มวิชา</p>
+        {% endif %}
+      </div>
+
+      <div class="sidebar-buttons">
+
+        <!-- ปุ่มเพิ่มวิชา (กดแล้วจะเปิด modal กลางจอ) -->
+        <div class="button-group">
+          <button class="round-btn" onclick="document.getElementById('add-sub-overlay').style.display='flex'">+</button>
+          <span class="btn-label">add subject</span>
+        </div>
+
+        <!-- ปุ่มลบวิชาปัจจุบัน -->
+        {% if current_subject %}
+        <div class="button-group">
+          <form action="/action" method="POST" style="display: inline;">
+            <input type="hidden" name="subject_name" value="{{ current_subject.subject }}">
+            <button class="round-btn" type="button" onclick="document.getElementById('delete-sub-overlay').style.display='flex'">-</button>
+          </form>
+          <span class="btn-label">delete subject</span>
+        </div>
+        {% endif %}
+
+        <!-- ปุ่มตั้งค่า: ธีม + วันแจ้งเตือนล่วงหน้า -->
+        <div class="button-group">
+          <button class="round-btn" type="button" onclick="document.getElementById('settings-overlay').style.display='flex'">⚙️</button>
+          <span class="btn-label">settings</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="midscreen">
+
+      {% if current_subject %}
+        <!-- ชื่อวิชาที่เลือกดู -->
+        <h1 class="subject-name">{{ current_subject.subject }}</h1>
+
+        <div class="summary-card">
+          <div class="summary-row">
+            <span>งานทั้งหมด: {{ total_tasks }}</span>
+            <span>เสร็จทั้งหมด: {{ done_tasks }}</span>
+            <span>ยังไม่เสร็จ: {{ pending_tasks }}</span>
+          </div>
+
+          <div class="progress-bar-bg">
+            <div class="progress-bar-fill" style="width: {{ progress_percent }}%;"></div>
+          </div>
+        </div>
+
+        <div class="task-list">
+          <!-- วนลูปรายการงานย่อย เป็นการ์ด 2 คอลัมน์ -->
+          {% for task in current_subject.task %}
+            <div class="task-card">
+
+              <div class="task-card-top">
+                <!-- ฟอร์มกดคลิกเพื่อเปลี่ยนสถานะ (สีเขียว = เสร็จแล้ว, จะอัปเดต progress bar ทันทีที่โหลดหน้าใหม่) -->
+                <form action="/action" method="POST" style="display: contents;">
+                  <input type="hidden" name="subject_name" value="{{ current_subject.subject }}">
+                  <input type="hidden" name="task_name" value="{{ task.name }}">
+                  <button type="submit" name="action" value="toggle_task" class="task-check">
+                    <span class="checkbox-circle{% if task.done %} checked{% endif %}">{% if task.done %}✓{% endif %}</span>
+                    <span class="task-name{% if task.done %} done{% endif %}">{{ task.name }}</span>
+                  </button>
+                </form>
+
+                <div class="task-card-icons">
+                  <!-- ปุ่มแก้ไขงาน เปิด modal เปลี่ยนชื่องาน -->
+                  <button type="button" class="icon-btn" aria-label="แก้ไขงาน"
+                          onclick="document.getElementById('edit-overlay-{{ loop.index }}').style.display='flex'">✏️</button>
+
+                  <!-- ปุ่มกดลบงานรายชิ้น -->
+                  <form action="/action" method="POST" style="display: contents;">
+                    <input type="hidden" name="subject_name" value="{{ current_subject.subject }}">
+                    <input type="hidden" name="task_name" value="{{ task.name }}">
+                    <button type="submit" name="action" value="delete_task" class="icon-btn" aria-label="ลบงาน">🗑️</button>
+                  </form>
+                </div>
+              </div>
+
+              <div class="task-due">กำหนดส่ง: {{ task.due if task.due else "-" }}</div>
+
+              <!-- Modal แก้ไขชื่องาน: พื้นหลังเงาดำ + กล่องฟอร์มอยู่กลางจอ --> 
+              <div id="edit-overlay-{{ loop.index }}" class="modal-overlay" onclick="if(event.target===this){this.style.display='none';}">
+                <form action="/action" method="POST" class="subject-form">
+                  <label class="form-label">เปลี่ยนชื่องาน</label>
+                  <input type="hidden" name="subject_name" value="{{ current_subject.subject }}">
+                  <input type="hidden" name="task_name" value="{{ task.name }}">
+                  <input class="form-input" type="text" name="new_task_name" value="{{ task.name }}" required>
+
+                  <label class="form-label">กำหนดส่ง</label>
+                  <input class="form-input" type="date" name="new_due_date" value="{{ task.due if task.due else '' }}">
+
+                  <button class="form-button-agree" type="submit" name="action" value="edit_task">บันทึก</button>
+                  <button class="form-button-not-agree" type="button" style="margin-top: 5px;"
+                          onclick="document.getElementById('edit-overlay-{{ loop.index }}').style.display='none'">ยกเลิก</button>
+                </form>
+              </div>
+
+            </div>
+          {% else %}
+            <p class="empty-state">ยังไม่มีงานในวิชานี้</p>
+          {% endfor %}
+        </div>
+
+        <!-- ฟอร์มครอบปุ่มเพิ่มงานเดิม -->
+        <form action="/action" method="POST" class="add-task-form">
+          <input type="hidden" name="subject_name" value="{{ current_subject.subject }}">
+          <input class="form-input" type="text" name="task_name" required placeholder="ชื่องาน...">
+          <input class="form-input" type="date" name="due_date">
+          <button class="add-task-btn" type="submit" name="action" value="add_task">เพิ่มงาน</button>
+        </form>
+
+      {% else %}
+        <h1 class="subject-name">เลือกวิชา</h1>
+        <p>กรุณาคลิกเลือกวิชา หรือกดปุ่ม + เพื่อเริ่มเพิ่มวิชาเรียน</p>
+      {% endif %}
+
+    </main>
+
+    <!-- Modal เพิ่มวิชา: พื้นหลังเงาดำ + กล่องฟอร์มอยู่กลางจอ -->
+    <div id="add-sub-overlay" class="modal-overlay" onclick="if(event.target===this){this.style.display='none';}">
+    <div id="add-sub-box" class="subject-form">
+      <form action="/action" method="POST" style="display: flex; flex-direction: column; gap: 12px;">
+        <label class="form-label" for="name">ชื่อวิชา</label>
+        <input class="form-input" type="text" id="name" name="new_subject_name" required>
+
+        <!-- เพิ่มกล่องครอบปุ่มตรงนี้ -->
+        <div class="form-actions">
+          <button class="form-button-not-agree" type="button" onclick="document.getElementById('add-sub-overlay').style.display='none'">ยกเลิก</button>
+          <button class="form-button-agree" type="submit" name="action" value="add_subject">ยืนยัน</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  </div>
+  <div id="delete-sub-overlay" class="modal-overlay"
+      onclick="if(event.target===this){this.style.display='none';}">
+
+      <div class="subject-form delete-confirm-box">
+
+          <label class="form-label">ลบวิชา</label>
+
+          <p class="delete-message">
+              ต้องการลบวิชา "{{ current_subject.subject }}" จริงหรือไม่?
+          </p>
+
+          <p class="delete-warning">
+              งานทั้งหมดในวิชานี้จะถูกลบด้วย
+          </p>
+
+          <div class="form-actions">
+
+              <button class="form-button-not-agree"
+                      type="button"
+                      onclick="document.getElementById('delete-sub-overlay').style.display='none'">
+                  ยกเลิก
+              </button>
+
+              <form action="/action" method="POST">
+                  <input type="hidden"
+                        name="subject_name"
+                        value="{{ current_subject.subject }}">
+
+                  <button class="form-button-agree delete-button"
+                          type="submit"
+                          name="action"
+                          value="delete_subject">
+                      ยืนยัน
+                  </button>
+              </form>
+
+          </div>
+
+      </div>
+  </div>
+
+  <!-- Modal ตั้งค่า: ธีม + วันแจ้งเตือนล่วงหน้า -->
+  <div id="settings-overlay" class="modal-overlay" onclick="if(event.target===this){this.style.display='none';}">
+    <div class="subject-form settings-box">
+
+      <label class="form-label">ธีม</label>
+      <div class="theme-switch-group">
+        <button type="button" class="theme-option" id="theme-light-btn" data-theme-value="light">☀️ Light</button>
+        <button type="button" class="theme-option" id="theme-dark-btn" data-theme-value="dark">🌙 Dark</button>
+      </div>
+
+      <label class="form-label">แจ้งเตือนล่วงหน้าก่อนถึงกำหนดส่ง</label>
+      <form action="/settings" method="POST" class="notify-days-group">
+        <input type="hidden" name="selected_subject" value="{{ current_subject.subject if current_subject else '' }}">
+        <button type="submit" name="notify_days_before" value="1"
+                class="notify-day-option{% if settings.notify_days_before == 1 %} active{% endif %}">1 วัน</button>
+        <button type="submit" name="notify_days_before" value="2"
+                class="notify-day-option{% if settings.notify_days_before == 2 %} active{% endif %}">2 วัน</button>
+        <button type="submit" name="notify_days_before" value="3"
+                class="notify-day-option{% if settings.notify_days_before == 3 %} active{% endif %}">3 วัน</button>
+      </form>
+      <p class="notif-status">การแจ้งเตือนทำงานผ่านเบราว์เซอร์ของแต่ละคน (ต้องเปิดแท็บนี้ค้างไว้)</p>
+
+      <button type="button" class="form-button-agree" id="enable-notif-btn">🔔 อนุญาตการแจ้งเตือน</button>
+      <p class="notif-status" id="notif-status-text"></p>
+
+      <div class="form-actions">
+        <button class="form-button-not-agree" type="button" onclick="document.getElementById('settings-overlay').style.display='none'">ปิด</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ข้อมูลงานทั้งหมด ส่งให้ JS ใช้เช็ควันครบกำหนดสำหรับแจ้งเตือน -->
+  <script id="tasks-data" type="application/json">{{ data|tojson }}</script>
+  <script src="{{ url_for('static', filename='js/notifications.js') }}" defer></script>
+
+</body>
+
+</html>
